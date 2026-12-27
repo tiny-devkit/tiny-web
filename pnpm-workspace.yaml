@@ -1,0 +1,9 @@
+packages:
+  - 'hosts/*'
+  - 'sdks/*'
+  - 'examples/*'
+linkWorkspacePackages: true
+preferWorkspacePackages: true
+verifyDepsBeforeRun: false
+allowBuilds:
+  esbuild: true

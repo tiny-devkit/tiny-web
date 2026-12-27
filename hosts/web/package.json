@@ -1,0 +1,41 @@
+{
+  "name": "@tiny-devkit/host-web",
+  "version": "1.0.0",
+  "description": "Web host adapters for Tiny (browser iframes, WebView entries, canvas, DOM renderer)",
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "prebuild": "rm -rf dist",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@tiny-devkit/bridge": "^1.0.0",
+    "@tiny-devkit/runtime": "^1.0.0",
+    "@tiny-devkit/api": "^1.0.0",
+    "@tiny-devkit/css-units": "^0.1.0",
+    "@tiny-devkit/manifest": "^0.1.0",
+    "@tiny-devkit/components-web": "^0.1.0"
+  },
+  "devDependencies": {
+    "@tiny-devkit/template-compiler": "^1.0.0",
+    "@types/node": "^22.0.0",
+    "glass-easel": "1.1.0",
+    "typescript": "^6.0.3",
+    "vitest": "^1.6.1"
+  },
+  "peerDependencies": {
+    "glass-easel": "1.1.0"
+  }
+}

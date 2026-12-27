@@ -1,0 +1,24 @@
+{
+  "name": "tiny-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web host adapters, browser embedding SDK (@tiny-devkit/web-sdk), and web embed example for Tiny",
+  "scripts": {
+    "build": "turbo run build",
+    "test": "vitest run",
+    "example:web": "pnpm build && pnpm --filter tiny-example-web-embed dev",
+    "sdk:web:check": "node scripts/sdk-web-smoke.mjs"
+  },
+  "devDependencies": {
+    "@tiny-devkit/compiler": "^0.1.0",
+    "playwright-core": "^1.64.1",
+    "turbo": "^2.0.0",
+    "typescript": "^6.0.3",
+    "vitest": "^1.6.1"
+  },
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=12"
+  }
+}
