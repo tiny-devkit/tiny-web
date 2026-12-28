@@ -3,8 +3,9 @@
 把小程序的编译产物嵌进 Web 页面。SDK 负责创建 service/render 线程、初始化
 HostCore wasm、组装宿主 API、加载 manifest 与资源；接入方只提供容器和产物目录。
 
-当前不发布公共 npm；该包在 monorepo 内通过 workspace 消费，本地打包与 tarball
-分发见仓库的 `docs/packaging.md`。
+当前不发布公共 npm；本地开发请通过 [`tiny-devkit/workspace`](https://github.com/tiny-devkit/workspace)
+meta-workspace 链接全部同组织仓库，核心包的本地 tarball 打包与分发见 `tiny` 仓库的
+`docs/packaging.md`。
 
 包还提供一个把全部依赖打包进单文件的 ESM 入口 `@tiny-devkit/web-sdk/browser`，
 供直接以 `<script type="module">` 引用的静态页面或无需再打包 SDK 的宿主使用。
@@ -180,10 +181,13 @@ const program = await mountTinyProgram({
 
 ## 验证
 
+在 `tiny-web` 仓库执行：
+
 ```bash
-pnpm sdk:web:check    # 严格 CSP 下的 browser.js + 静态线程浏览器 smoke
-pnpm tiny:dev:check   # tiny dev 完整调试器、构建错误和会话刷新的浏览器 smoke
+pnpm sdk:web:check    # 严格 CSP 下的 browser.js + 静态线程浏览器 smoke（可传 TINY_TESTS_DIR=../tiny-tests）
 ```
+
+`tiny dev` 的完整调试器、构建错误和会话刷新浏览器 smoke 位于 `tiny-devkit/tiny-devtool`（`pnpm tiny:dev:check`）。
 
 `sdk:web:check` 支持 `--browser chromium|firefox|webkit`；CI 在 Linux 上运行这三个
 browser，其中 Chromium 使用系统 Chrome，Firefox/WebKit 使用 Playwright browser。

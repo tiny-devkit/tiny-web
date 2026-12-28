@@ -8,10 +8,11 @@
 
 ## 在仓库里运行
 
+先通过 [`tiny-devkit/workspace`](https://github.com/tiny-devkit/workspace)（`pnpm bootstrap` + `pnpm build:all`）构建并链接核心包与 `tiny-web`，然后在 `tiny-web` 仓库根目录运行：
+
 ```bash
-pnpm install
-pnpm build:glass-easel       # 构建运行时、编译器和 @tiny-devkit/web-sdk
-pnpm example:web             # 编译 miniprogram/ 并启动 Vite：http://127.0.0.1:5188
+pnpm build            # 构建 @tiny-devkit/host-web 和 @tiny-devkit/web-sdk
+pnpm example:web      # 编译 miniprogram/ 并启动 Vite：http://127.0.0.1:5188
 ```
 
 打开页面后点击「打开 detail 页」会调用：

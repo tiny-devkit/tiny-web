@@ -16,8 +16,9 @@ it contains no host API implementations.
 Host API handlers (`network.*`, `clipboard.*`, `toast.*`, `modal.*`, storage,
 etc.) are **not** provided here. The application composes them and passes
 `WasmHostOptions.apiHandlers`, plus synchronous `*Sync` implementations through
-`WasmHostOptions.syncApiHandlers`; `tests/host` and `apps/devtool` own their own
-implementations. `WasmBrowserHost` never synthesizes system or storage facts.
+`WasmHostOptions.syncApiHandlers`; `@tiny-devkit/web-sdk`, `tiny-tests/host`,
+and `tiny-devtool/web` own their own implementations. `WasmBrowserHost` never
+synthesizes system or storage facts.
 
 ## Public entrypoints
 
@@ -34,7 +35,7 @@ import {
 `bootRenderEntry` composes `createGlassRenderEntry` internally, so browser
 pages pass DOM/template/asset options directly. A WebView host that provides its
 own transport can still use `createGlassRenderEntry` itself (as
-`hosts/ios/src/web/render.ts` does). The low-level canvas, port and naming
+`tiny-ios/host/src/web/render.ts` does). The low-level canvas, port and naming
 modules are internal.
 
 ## Modules
