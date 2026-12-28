@@ -266,6 +266,12 @@ export type GlassRenderTree = {
   /** Resolve after glass rendered the page's pending updates (and DOM patch). */
   whenRendered?: (pageId?: string) => Promise<void>
   applyStyles?: (styles: string[]) => void
+  applyHmrStyle?: (update: {
+    ownerPath?: string
+    outputPath: string
+    css: string
+    lowPriorityCss?: string
+  }) => void
   inspectTree?: () => unknown
   measure?: (ids: string[]) => Record<string, unknown>
   query?: (selector: string, all: boolean, scopeId?: string) => unknown[]
@@ -611,6 +617,7 @@ export function createGlassRenderTree(options: GlassRenderTreeOptions = {}): Gla
     else options.onEvent?.(event)
   }
   let styleElement: HTMLStyleElement | undefined
+  const hmrStyleElements = new Map<string, HTMLStyleElement>()
   const currentTree = new Map<string, RenderNode>()
   const externalByNode = new Map<string, Record<string, string[]> | undefined>()
   const idByComponent = new WeakMap<object, string>()
@@ -3418,6 +3425,8 @@ export function createGlassRenderTree(options: GlassRenderTreeOptions = {}): Gla
     if (!mountOptions.preserveStyles) {
       styleElement?.remove()
       styleElement = undefined
+      for (const el of hmrStyleElements.values()) el.remove()
+      hmrStyleElements.clear()
     }
     const shadow = root.shadowRoot as unknown as {
       appendChild: (child: unknown) => void
@@ -3817,6 +3826,18 @@ export function createGlassRenderTree(options: GlassRenderTreeOptions = {}): Gla
       }
       styleElement.textContent = styles.join('\n')
     },
+    applyHmrStyle: (update) => {
+      if (typeof document === 'undefined') return
+      const key = update.outputPath
+      let el = hmrStyleElements.get(key)
+      if (!el) {
+        el = document.createElement('style')
+        el.setAttribute('data-tiny-hmr-style', key)
+        document.head.appendChild(el)
+        hmrStyleElements.set(key, el)
+      }
+      el.textContent = [update.lowPriorityCss ?? '', update.css].filter(Boolean).join('\n')
+    },
     clearTabBar,
     mountTabBarPage(request) {
       mountServiceTabBar(request)
@@ -3845,6 +3866,8 @@ export function createGlassRenderTree(options: GlassRenderTreeOptions = {}): Gla
       servicePagePath = ''
       styleElement?.remove()
       styleElement = undefined
+      for (const el of hmrStyleElements.values()) el.remove()
+      hmrStyleElements.clear()
       detachWxsEventHost()
       detachCompositor()
       for (const cleanups of eventCleanups.values()) {

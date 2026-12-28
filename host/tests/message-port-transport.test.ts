@@ -22,4 +22,38 @@ describe('message-port transport glue', () => {
     await host.close()
     await service.close()
   })
+
+  test('transfers binary Uint8Array attachments via postMessage transfer list', async () => {
+    const receivedFrames: Array<{ data: unknown; transfer?: Transferable[] }> = []
+    const fakePort = {
+      onmessage: null as ((event: { data: unknown }) => void) | null,
+      postMessage(data: unknown, transfer?: Transferable[]) {
+        receivedFrames.push({ data, transfer })
+      },
+      close() {},
+    }
+    const transport = createMessagePortTransport(fakePort)
+    const payloadBytes = new Uint8Array([0x54, 0x53, 0x4e, 0x4f, 1, 0, 0, 0])
+    const bufferRef = payloadBytes.buffer
+    transport.send({
+      protocolVersion: 1,
+      messages: [
+        {
+          protocolVersion: 1,
+          messageId: 'm1',
+          kind: 'event',
+          domain: 'tree',
+          method: 'patch',
+          source: 'service',
+          target: 'host',
+          payload: { pageId: 'page-1', nodeOpsAttachment: 0 },
+          timestamp: Date.now(),
+        },
+      ],
+      attachments: [payloadBytes],
+    })
+    expect(receivedFrames).toHaveLength(1)
+    expect(receivedFrames[0]?.transfer).toEqual([bufferRef])
+    transport.close()
+  })
 })

@@ -75,12 +75,29 @@ export type WasmHostOptions = {
   ) => Promise<unknown>
   /** Wait for the first page to be activated before launch resolves. */
   waitForReady?: boolean
+  /**
+   * Maintain a 1-slot blank WebView PageFrame pool to eliminate iframe boot
+   * latency on subsequent navigations (ADR-0037 Phase 3). Defaults to true.
+   */
+  prewarmBlankPage?: boolean
+}
+
+export type StylePreloadEntry = {
+  path: string
+  outputPath: string
+  bincodeOutputPath?: string
 }
 
 type CoreAction =
   | { type: 'sendServiceFrame'; frame: TransportFrame }
   | { type: 'sendRenderFrame'; pageId: string; frame: TransportFrame }
-  | { type: 'createPage'; pageId: string; path: string; renderer?: RendererKind }
+  | {
+    type: 'createPage'
+    pageId: string
+    path: string
+    renderer?: RendererKind
+    stylePreload?: StylePreloadEntry[]
+  }
   | { type: 'activatePage'; pageId: string }
   | { type: 'destroyPage'; pageId: string }
   | { type: 'setAppVisible'; visible: boolean }
@@ -120,6 +137,10 @@ export class WasmBrowserHost {
   private appVisible = true
   private removeCanvasRelay: (() => void) | undefined
   private removeGlobalEventSources: Array<() => void> = []
+  private attachmentSeq = 0
+  private readonly attachmentRelay = new Map<string, Uint8Array[]>()
+  private warmBlankPage: { iframe: HTMLIFrameElement; ready: Promise<void>; settled: boolean } | null = null
+  private prewarmTimer: ReturnType<typeof setTimeout> | undefined
   private disposed = false
   private ready = false
   private readyTimer: ReturnType<typeof setTimeout> | undefined
@@ -184,7 +205,8 @@ export class WasmBrowserHost {
       [channel.peerPort as unknown as Transferable],
     )
     this.serviceTransport.onFrame((frame) => {
-      const actions = this.dispatch({ type: 'serviceFrame', frame: JSON.stringify(frame) })
+      const forwarded = this.stashFrameAttachments(frame)
+      const actions = this.dispatch({ type: 'serviceFrame', frame: JSON.stringify(forwarded) })
       this.execute(actions)
     })
     this.removeCanvasRelay = installCanvasHandoffRelay({
@@ -221,6 +243,7 @@ export class WasmBrowserHost {
       await this.waitForReady()
       await this.waitForTree()
     }
+    this.scheduleBlankPagePrewarm()
   }
 
   get activePage(): string | undefined {
@@ -298,6 +321,36 @@ export class WasmBrowserHost {
     return tree
   }
 
+  /** Start HostCore-anchored Perfetto / Chrome Trace recording (ADR-0037 Phase 1). */
+  async startTrace(options?: { categories?: string[]; maxEvents?: number }): Promise<unknown> {
+    return this.command({
+      type: 'startTrace',
+      ...(options?.categories ? { categories: options.categories } : {}),
+      ...(options?.maxEvents !== undefined ? { maxEvents: options.maxEvents } : {}),
+    })
+  }
+
+  /** Stop trace recording and ask connected threads to flush pending spans. */
+  async stopTrace(): Promise<unknown> {
+    return this.command({ type: 'stopTrace' })
+  }
+
+  /** Export recorded spans in Chrome Trace Event JSON format (Perfetto-compatible). */
+  async exportTrace(): Promise<unknown> {
+    return this.command({ type: 'exportTrace' })
+  }
+
+  /** Apply an incremental HMR update payload through HostCore (ADR-0037 Phase 4A). */
+  async applyHmr(payload: Record<string, unknown>): Promise<unknown> {
+    return this.command({ type: 'applyHmr', payload })
+  }
+
+  /** Feed external trace spans directly into HostCore's TraceCollector. */
+  recordTraceSpans(lane: string, spans: readonly Record<string, unknown>[]): void {
+    if (!this.core || this.disposed || spans.length === 0) return
+    this.execute(this.dispatchEvent({ type: 'traceSpans', lane, spans }))
+  }
+
   /**
    * Scroll the active page document, for `wx.pageScrollTo`.
    *
@@ -369,7 +422,149 @@ export class WasmBrowserHost {
     this.pageWaiters.clear()
     for (const timer of this.pageTimers.values()) clearTimeout(timer)
     this.pageTimers.clear()
+    this.attachmentRelay.clear()
+    if (this.prewarmTimer !== undefined) clearTimeout(this.prewarmTimer)
+    this.prewarmTimer = undefined
+    if (this.warmBlankPage) {
+      this.warmBlankPage.iframe.remove()
+      this.warmBlankPage = null
+    }
     if (this.ownsContainer) this.container.remove()
+  }
+
+  /**
+   * Prewarm a single never-used blank WebView iframe so the next navigation
+   * claims a ready render document in O(1) without waiting for HTML/JS load.
+   * Destroyed pages are never returned to the pool (ADR-0037 Phase 3).
+   */
+  private scheduleBlankPagePrewarm(): void {
+    if (this.disposed || this.options.prewarmBlankPage === false) return
+    if (typeof document === 'undefined') return
+    if (this.warmBlankPage || this.prewarmTimer !== undefined) return
+    this.prewarmTimer = setTimeout(() => {
+      this.prewarmTimer = undefined
+      this.startBlankPagePrewarm()
+    }, 0)
+  }
+
+  private startBlankPagePrewarm(): void {
+    if (this.disposed || this.warmBlankPage || typeof document === 'undefined') return
+    const blankBehavior = { enablePullDownRefresh: false, onReachBottomDistance: 50 }
+    const renderUrl = typeof this.options.renderUrl === 'function'
+      ? this.options.renderUrl({
+          pageId: '__tiny_blank__',
+          path: '',
+          renderer: 'webview',
+          pageBehavior: blankBehavior,
+        })
+      : this.options.renderUrl
+    const iframe = createRenderIframe(
+      renderUrl,
+      '__tiny_blank__',
+      'webview',
+      blankBehavior,
+      this.options.renderUrlQuery !== false,
+    )
+    iframe.className = `${BROWSER_RUNTIME_NAMES.renderFrameClass}-pool`
+    iframe.setAttribute('aria-hidden', 'true')
+    iframe.dataset.pool = 'blank'
+    const slot = {
+      iframe,
+      settled: false,
+      ready: Promise.resolve(),
+    }
+    slot.ready = waitForThreadReady(iframe, 'render').then(
+      () => { slot.settled = true },
+      () => {
+        if (this.warmBlankPage === slot) this.warmBlankPage = null
+        iframe.remove()
+      },
+    )
+    this.warmBlankPage = slot
+    this.container.append(iframe)
+  }
+
+  private claimWarmBlankPage(
+    pageId: string,
+    path: string,
+    pageBehavior: { enablePullDownRefresh: boolean; onReachBottomDistance: number },
+    stylePreload?: StylePreloadEntry[],
+  ): { iframe: HTMLIFrameElement; ready: Promise<void> } | null {
+    const slot = this.warmBlankPage
+    if (!slot || !slot.settled) return null
+    this.warmBlankPage = null
+    const { iframe } = slot
+    iframe.className = BROWSER_RUNTIME_NAMES.renderFrameClass
+    iframe.removeAttribute('aria-hidden')
+    delete iframe.dataset.pool
+    iframe.dataset.pageId = pageId
+    iframe.dataset.pageBehavior = JSON.stringify(pageBehavior)
+    iframe.title = `Tiny render thread ${pageId}`
+    iframe.contentWindow?.postMessage(
+      {
+        type: BROWSER_RUNTIME_NAMES.bindPage,
+        pageId,
+        path,
+        pageBehavior,
+        ...(stylePreload && stylePreload.length > 0 ? { stylePreload } : {}),
+      },
+      threadTargetOrigin(),
+    )
+    this.scheduleBlankPagePrewarm()
+    return { iframe, ready: slot.ready }
+  }
+
+  /**
+   * Strip binary TSNO attachments before sending a service frame to Rust HostCore
+   * so HostCore routes only lightweight metadata and never parses/copies nodeOps.
+   */
+  private stashFrameAttachments(frame: TransportFrame): TransportFrame {
+    if (!frame.attachments || frame.attachments.length === 0) return frame
+    const relayId = `att-${++this.attachmentSeq}`
+    this.attachmentRelay.set(relayId, frame.attachments)
+    const messages = frame.messages.map((message) => {
+      if (
+        message.payload
+        && typeof message.payload === 'object'
+        && !Array.isArray(message.payload)
+        && 'nodeOpsAttachment' in (message.payload as Record<string, unknown>)
+      ) {
+        return {
+          ...message,
+          payload: {
+            ...(message.payload as Record<string, unknown>),
+            _tsnoRelayId: relayId,
+          },
+        }
+      }
+      return message
+    })
+    return { protocolVersion: frame.protocolVersion, messages }
+  }
+
+  /** Re-attach stashed binary TSNO buffers before zero-copy Transferable delivery to Render. */
+  private restoreFrameAttachments(frame: TransportFrame): TransportFrame {
+    const restored: Uint8Array[] = []
+    const messages = frame.messages.map((message) => {
+      const payload = message.payload as Record<string, unknown> | undefined
+      const relayId = payload && typeof payload === 'object' && !Array.isArray(payload)
+        ? payload._tsnoRelayId
+        : undefined
+      if (typeof relayId !== 'string') return message
+      const cleaned = { ...payload }
+      delete cleaned._tsnoRelayId
+      const bytes = this.attachmentRelay.get(relayId)
+      if (bytes && bytes.length > 0) {
+        this.attachmentRelay.delete(relayId)
+        const baseIndex = restored.length
+        restored.push(...bytes)
+        if (typeof cleaned.nodeOpsAttachment === 'number') {
+          cleaned.nodeOpsAttachment = baseIndex + cleaned.nodeOpsAttachment
+        }
+      }
+      return { ...message, payload: cleaned }
+    })
+    return restored.length > 0 ? { ...frame, messages, attachments: restored } : frame
   }
 
   private dispatch(event: Record<string, unknown>): string {
@@ -405,13 +600,14 @@ export class WasmBrowserHost {
             this.markTreeReady()
           }
           try {
-            this.pages.get(action.pageId)?.transport.send(action.frame)
+            const renderFrame = this.restoreFrameAttachments(action.frame)
+            this.pages.get(action.pageId)?.transport.send(renderFrame)
           } catch (error) {
             this.report('error', `sendRenderFrame failed: ${String(error)}`)
           }
           break
         case 'createPage':
-          void this.createPage(action.pageId, action.path, action.renderer)
+          void this.createPage(action.pageId, action.path, action.renderer, action.stylePreload)
           break
         case 'activatePage':
           this.activatePage(action.pageId)
@@ -479,6 +675,7 @@ export class WasmBrowserHost {
     pageId: string,
     path: string,
     requestedRenderer?: RendererKind,
+    stylePreload?: StylePreloadEntry[],
   ): Promise<void> {
     if (this.pages.has(pageId)) {
       this.activePageId = pageId
@@ -490,40 +687,73 @@ export class WasmBrowserHost {
       ? requestedRenderer
       : resolvePageRenderer(this.options.manifest, path)
     const pageBehavior = pageBehaviorOf(this.options.manifest, path)
-    const renderUrl = typeof this.options.renderUrl === 'function'
-      ? this.options.renderUrl({ pageId, path, renderer, pageBehavior })
-      : this.options.renderUrl
-    const iframe = createRenderIframe(
-      renderUrl,
-      pageId,
-      renderer,
-      pageBehavior,
-      this.options.renderUrlQuery !== false,
-    )
-    this.pages.set(pageId, {
-      iframe,
-      transport: {
-        send() {},
-        close() {},
-        onFrame: () => () => {},
-        sendSync: () => {
-          throw new Error('the render transport has no synchronous path')
+    const claimed = renderer === 'webview'
+      ? this.claimWarmBlankPage(pageId, path, pageBehavior, stylePreload)
+      : null
+    let iframe: HTMLIFrameElement
+    if (claimed) {
+      iframe = claimed.iframe
+      this.pages.set(pageId, {
+        iframe,
+        transport: {
+          send() {},
+          close() {},
+          onFrame: () => () => {},
+          sendSync: () => {
+            throw new Error('the render transport has no synchronous path')
+          },
         },
-      },
-    })
-    this.container.append(iframe)
-    this.updateVisibility()
-    try {
-      await waitForThreadReady(iframe, 'render')
-    } catch (error) {
-      this.pages.delete(pageId)
-      iframe.remove()
-      this.dispatchEvent({
-        type: 'pageFailed',
-        pageId,
-        error: error instanceof Error ? error.message : String(error),
       })
-      return
+      this.updateVisibility()
+    } else {
+      const renderUrl = typeof this.options.renderUrl === 'function'
+        ? this.options.renderUrl({ pageId, path, renderer, pageBehavior })
+        : this.options.renderUrl
+      iframe = createRenderIframe(
+        renderUrl,
+        pageId,
+        renderer,
+        pageBehavior,
+        this.options.renderUrlQuery !== false,
+      )
+      this.pages.set(pageId, {
+        iframe,
+        transport: {
+          send() {},
+          close() {},
+          onFrame: () => () => {},
+          sendSync: () => {
+            throw new Error('the render transport has no synchronous path')
+          },
+        },
+      })
+      this.container.append(iframe)
+      this.updateVisibility()
+      try {
+        await waitForThreadReady(iframe, 'render')
+      } catch (error) {
+        this.pages.delete(pageId)
+        iframe.remove()
+        this.dispatchEvent({
+          type: 'pageFailed',
+          pageId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+        return
+      }
+      if (stylePreload && stylePreload.length > 0) {
+        iframe.contentWindow?.postMessage(
+          {
+            type: BROWSER_RUNTIME_NAMES.bindPage,
+            pageId,
+            path,
+            pageBehavior,
+            stylePreload,
+          },
+          threadTargetOrigin(),
+        )
+      }
+      this.scheduleBlankPagePrewarm()
     }
     const channel = createHostMessageChannelPair()
     iframe.contentWindow?.postMessage(
@@ -774,12 +1004,18 @@ function commandName(command: Record<string, unknown>): string | undefined {
   return type === 'navigateTo' || type === 'navigateBack' || type === 'switchTab'
     || type === 'redirectTo' || type === 'reLaunch' || type === 'inspectTree'
     || type === 'share' || type === 'snapshotPageState' || type === 'restorePageState'
+    || type === 'startTrace' || type === 'stopTrace' || type === 'exportTrace'
+    || type === 'applyHmr'
     ? type
     : undefined
 }
 
 function nowMs(): number {
-  return typeof performance !== 'undefined' ? performance.now() : Date.now()
+  return Math.floor(
+    typeof performance !== 'undefined' && typeof performance.timeOrigin === 'number'
+      ? performance.timeOrigin + performance.now()
+      : Date.now(),
+  )
 }
 
 function ensureStackingContext(container: HTMLElement): void {

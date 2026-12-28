@@ -4,7 +4,7 @@ import type { Transport, TransportFrame } from '@tiny-devkit/bridge'
 import { validateTransportFrame } from '@tiny-devkit/bridge'
 
 export type MessagePortLike = {
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: Transferable[]): void;
   start?(): void;
   close?(): void;
   onmessage: ((event: { data: unknown }) => void) | null;
@@ -35,6 +35,28 @@ export function createMessagePortTransport(
   return {
     send(frame) {
       if (closed) throw new ProtocolError('TRANSPORT_CLOSED', 'The message-port transport is closed');
+      if (frame.attachments && frame.attachments.length > 0) {
+        const transferable: ArrayBuffer[] = [];
+        const seen = new Set<ArrayBuffer>();
+        const normalized = frame.attachments.map((bytes) => {
+          const exact = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+            ? bytes
+            : bytes.slice();
+          const buf = exact.buffer;
+          if (buf instanceof ArrayBuffer && !seen.has(buf)) {
+            seen.add(buf);
+            transferable.push(buf);
+          }
+          return exact;
+        });
+        const out = createTransportFrame(frame.messages, normalized);
+        if (transferable.length > 0) {
+          port.postMessage(out, transferable);
+        } else {
+          port.postMessage(out);
+        }
+        return;
+      }
       port.postMessage(createTransportFrame(frame.messages));
     },
     close() {

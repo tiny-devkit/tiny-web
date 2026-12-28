@@ -270,6 +270,30 @@ export class TinyProgram {
     return this.host.inspectTree(pageId)
   }
 
+  /** Start HostCore-anchored Perfetto / Chrome Trace recording (ADR-0037 Phase 1). */
+  async startTrace(options?: { categories?: string[]; maxEvents?: number }): Promise<unknown> {
+    this.requireLive()
+    return this.host.startTrace(options)
+  }
+
+  /** Stop trace recording and flush connected thread buffers. */
+  async stopTrace(): Promise<unknown> {
+    this.requireLive()
+    return this.host.stopTrace()
+  }
+
+  /** Export collected spans in Chrome Trace Event JSON format (Perfetto-compatible). */
+  async exportTrace(): Promise<unknown> {
+    this.requireLive()
+    return this.host.exportTrace()
+  }
+
+  /** Apply an incremental HMR update while preserving page stack & state (ADR-0037 Phase 4A). */
+  async applyHmr(payload: Record<string, unknown>): Promise<unknown> {
+    this.requireLive()
+    return this.host.applyHmr(payload)
+  }
+
   /**
    * Notify the runtime that the container box changed. Host facts read through
    * the synchronous channel always use the live container size; this call also
