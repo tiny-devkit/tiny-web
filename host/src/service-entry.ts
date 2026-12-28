@@ -133,6 +133,11 @@ export function bootServiceEntry(options: ServiceEntryOptions): void {
       ...(options.loadSubPackage ? { loadSubPackage: options.loadSubPackage } : {}),
       ...(options.loadStyle ? { loadStyle: options.loadStyle } : {}),
       resolveAssetUrl: options.resolveAssetUrl,
+      nowUs: () => (
+        typeof performance !== 'undefined' && typeof performance.timeOrigin === 'number' && performance.timeOrigin > 1e12
+          ? performance.timeOrigin + performance.now()
+          : Date.now()
+      ) * 1000,
       events,
       ...(options.apiCapabilities && options.apiCapabilities.length > 0
         ? { hostCapabilities: new Set(options.apiCapabilities) }

@@ -4,6 +4,7 @@ import { TINY_ENGINE_NAMING } from '@tiny-devkit/runtime'
 export const BROWSER_RUNTIME_NAMES = Object.freeze({
   runtimePort: `${TINY_ENGINE_NAMING.prefix}runtime-port`,
   runtimePortReady: `${TINY_ENGINE_NAMING.prefix}runtime-port-ready`,
+  bindPage: `${TINY_ENGINE_NAMING.prefix}bind-page`,
   hostEvent: `${TINY_ENGINE_NAMING.prefix}host-event`,
   serviceFrameClass: `${TINY_ENGINE_NAMING.prefix}runtime-service-frame`,
   renderFrameClass: `${TINY_ENGINE_NAMING.prefix}runtime-render-frame`,
