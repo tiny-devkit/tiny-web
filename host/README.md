@@ -53,8 +53,8 @@ host package.
 
 ## glass-easel
 
-Host code imports glass-easel through `@tiny-devkit/runtime/glass-easel`, never
-`glass-easel` directly. The package declares `glass-easel` as a peer dependency
-and its Vite/Vitest configs use `dedupe: ['glass-easel']`; service and render
-threads still have independent module instances because they are separate JS
-realms.
+Host code imports glass-easel exclusively through `@tiny-devkit/runtime/glass-easel`,
+never `glass-easel` directly. `@tiny-devkit/runtime` is the sole owner of the
+`glass-easel` dependency, so this package does not declare `glass-easel` in its
+own dependencies or peerDependencies; service and render threads still have
+independent module instances because they are separate JS realms.

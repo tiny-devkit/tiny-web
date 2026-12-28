@@ -6,7 +6,7 @@ import { defineConfig } from 'vite'
  */
 export default defineConfig({
   resolve: {
-    dedupe: ['glass-easel'],
+    dedupe: ['@tiny-devkit/runtime'],
   },
   build: {
     commonjsOptions: {

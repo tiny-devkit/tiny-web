@@ -33,7 +33,7 @@ async function bundleThread(name, entry) {
     root: packageRoot,
     logLevel: 'warn',
     resolve: {
-      dedupe: ['glass-easel'],
+      dedupe: ['@tiny-devkit/runtime'],
     },
     build: {
       write: false,

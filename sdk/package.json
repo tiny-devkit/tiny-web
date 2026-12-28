@@ -40,12 +40,8 @@
   "devDependencies": {
     "@tiny-devkit/host-core-wasm": "^0.1.0",
     "@types/node": "^22.0.0",
-    "glass-easel": "1.1.0",
     "typescript": "^6.0.3",
     "vite": "^5.4.21",
     "vitest": "^1.6.1"
-  },
-  "peerDependencies": {
-    "glass-easel": "1.1.0"
   }
 }
