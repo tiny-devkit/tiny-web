@@ -2,6 +2,8 @@
 
 Web host adapters (`@tiny-devkit/host-web`), browser embedding SDK (`@tiny-devkit/web-sdk`), and runnable web embed example (`examples/web-embed`) for the [Tiny](https://github.com/tiny-devkit/tiny) mini-program engine.
 
+> **Local development**: `@tiny-devkit/*` core packages are not published to public npm. Clone and bootstrap all sibling repositories via [`tiny-devkit/workspace`](https://github.com/tiny-devkit/workspace) (`pnpm bootstrap`) so workspace packages resolve locally.
+
 ## Packages
 
 - `host` (`@tiny-devkit/host-web`): iframes, MessageChannel, DOM canvas, DOM render tree, and WebView thread entries
