@@ -10,7 +10,7 @@ export default defineConfig({
   },
   build: {
     commonjsOptions: {
-      include: [/node_modules/, /packages[\\/]/, /hosts[\\/]/, /components[\\/]/],
+      include: [/node_modules/, /packages[\\/]/, /host[\\/]/, /components[\\/]/],
     },
     lib: {
       entry: 'src/index.ts',

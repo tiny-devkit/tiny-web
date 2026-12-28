@@ -2,6 +2,6 @@ node_modules/
 .cache/
 dist/
 .turbo/
-sdks/web/src/generated/
+sdk/src/generated/
 examples/web-embed/public/miniprogram/
 .DS_Store

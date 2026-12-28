@@ -4,8 +4,8 @@ Web host adapters (`@tiny-devkit/host-web`), browser embedding SDK (`@tiny-devki
 
 ## Packages
 
-- `hosts/web` (`@tiny-devkit/host-web`): iframes, MessageChannel, DOM canvas, DOM render tree, and WebView thread entries
-- `sdks/web` (`@tiny-devkit/web-sdk`): public Web embedding facade with embedded service/render thread documents and HostCore WASM
+- `host` (`@tiny-devkit/host-web`): iframes, MessageChannel, DOM canvas, DOM render tree, and WebView thread entries
+- `sdk` (`@tiny-devkit/web-sdk`): public Web embedding facade with embedded service/render thread documents and HostCore WASM
 - `examples/web-embed`: minimal consumer example mounting a compiled mini-program
 
 ## Commands

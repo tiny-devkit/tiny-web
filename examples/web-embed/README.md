@@ -50,7 +50,7 @@ const program = await mountTinyProgram({
 - SDK 的 service 线程通过同源同步通道读取系统信息和存储，因此线程文档需要同源；
   当前默认线程文档是 blob HTML，运行环境需要允许内联脚本和 WebAssembly。
 - 需要严格 CSP 时，可把 `@tiny-devkit/web-sdk/dist/threads` 下的静态同源线程文档部署到站点，
-  并在挂载时传入 `threads: { baseUrl }`；细节见 [SDK README](../../sdks/web/README.md)。
+  并在挂载时传入 `threads: { baseUrl }`；细节见 [SDK README](../../sdk/README.md)。
 
 这个示例在工作区中通过 pnpm 链接到本仓库的 `@tiny-devkit/web-sdk`，代码使用的就是包对外的公开
 API；把包分发到外部项目后，依赖声明仍是 `@tiny-devkit/web-sdk` 和 `@tiny-devkit/cli`，不需要本仓库的

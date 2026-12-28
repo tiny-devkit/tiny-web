@@ -18,7 +18,7 @@ import { compileMiniProgram } from '@tiny-devkit/compiler'
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const smokeDir = path.join(rootDir, '.cache/sdk-web-smoke')
 const fixtureOutput = path.join(smokeDir, 'miniprogram')
-const sdkDist = path.join(rootDir, 'sdks/web/dist')
+const sdkDist = path.join(rootDir, 'sdk/dist')
 const threadDist = path.join(sdkDist, 'threads')
 const testsDir = process.env.TINY_TESTS_DIR
 const fixtureSource = testsDir

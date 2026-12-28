@@ -1,6 +1,6 @@
 packages:
-  - 'hosts/*'
-  - 'sdks/*'
+  - 'host'
+  - 'sdk'
   - 'examples/*'
 linkWorkspacePackages: true
 preferWorkspacePackages: true
