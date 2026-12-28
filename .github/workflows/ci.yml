@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TINY_CORE_REF: refactor/core-decoupling
+  TINY_CORE_REF: next
 
 jobs:
   build-and-test:
