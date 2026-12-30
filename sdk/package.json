@@ -1,6 +1,6 @@
 {
   "name": "@tiny-devkit/web-sdk",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "Embed compiled Tiny mini-programs in a web page",
   "type": "module",
   "main": "./dist/index.js",
@@ -32,13 +32,13 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@tiny-devkit/api": "^1.0.0",
-    "@tiny-devkit/host-web": "^1.0.0",
-    "@tiny-devkit/manifest": "^0.1.0",
-    "@tiny-devkit/runtime": "^1.0.0"
+    "@tiny-devkit/api": "^0.0.1",
+    "@tiny-devkit/host-web": "^0.0.1",
+    "@tiny-devkit/manifest": "^0.0.1",
+    "@tiny-devkit/runtime": "^0.0.1"
   },
   "devDependencies": {
-    "@tiny-devkit/host-core-wasm": "^0.1.0",
+    "@tiny-devkit/host-core-wasm": "^0.0.1",
     "@types/node": "^22.0.0",
     "typescript": "^6.0.3",
     "vite": "^5.4.21",

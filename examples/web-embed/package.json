@@ -1,6 +1,6 @@
 {
   "name": "tiny-example-web-embed",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,10 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@tiny-devkit/web-sdk": "^0.1.0"
+    "@tiny-devkit/web-sdk": "^0.0.1"
   },
   "devDependencies": {
-    "@tiny-devkit/cli": "^0.1.0",
+    "@tiny-devkit/cli": "^0.0.1",
     "vite": "^5.4.21"
   }
 }
