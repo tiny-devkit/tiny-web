@@ -19,9 +19,30 @@ export {
 } from './service-entry'
 export {
   bootRenderEntry,
+  createGlassRenderEntry,
+  createGlassRenderTree,
   type RenderEntryOptions,
 } from './render-entry'
-export { installNavigationBarBridge, installPageLifecycleBridge } from './page-lifecycle'
+export {
+  bootHostWebView,
+  createRenderHostEventBus,
+  createWebViewRenderEntry,
+  createWebViewRenderTree,
+  installBuiltinStyles,
+  installNavigationBarBridge,
+  installPageLifecycleBridge,
+  type GlassRenderEntry,
+  type GlassRenderEntryOptions,
+  type GlassRenderEvent,
+  type GlassRenderTree,
+  type GlassRenderTreeOptions,
+  type HostWebViewSession,
+  type HostWebViewSessionOptions,
+  type RenderHostEventBus,
+  type RenderHostEventSource,
+  type WebViewBuiltinComponentContext,
+  type WebViewBuiltinComponentProvider,
+} from '@tiny-devkit/host-kit/webview'
 export {
   createMediaHandlers,
   createTempFileRegistry,
@@ -33,18 +54,6 @@ export {
   type TempFileRegistry,
   type TempFileUrlFactory,
 } from './media-files'
-export {
-  createGlassRenderEntry,
-  installBuiltinStyles,
-  type GlassRenderEntry,
-  type GlassRenderEntryOptions,
-} from './render/entry'
-export {
-  createGlassRenderTree,
-  type GlassRenderEvent,
-  type GlassRenderTree,
-  type GlassRenderTreeOptions,
-} from './render/tree'
 export { HOST_CORE_API_KEYS } from './api-capabilities'
 export {
   createKeyboardHandlers,
@@ -99,9 +108,5 @@ export {
   createNetworkHandlers,
   type NetworkHandlerOptions,
 } from './network-tasks'
-export {
-  createRenderHostEventBus,
-  listenForRenderHostEvents,
-  type RenderHostEventBus,
-} from './render/host-events'
+export { listenForRenderHostEvents } from './render-host-events'
 

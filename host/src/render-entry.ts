@@ -1,12 +1,15 @@
-import { bootTreeThread } from '@tiny-devkit/runtime'
-import { connectHostBridge, installHostBridge } from '@tiny-devkit/bridge'
-import { installOffscreenCanvasResponder } from './canvas-bridge'
-import { installNavigationBarBridge, installPageLifecycleBridge } from './page-lifecycle'
+import {
+  bootHostWebView,
+  createRenderHostEventBus,
+  createWebViewRenderEntry,
+  createWebViewRenderTree,
+  type GlassRenderEntryOptions,
+} from '@tiny-devkit/host-kit/webview'
 import type { PageBehaviorConfig } from '@tiny-devkit/manifest'
-import { listenForRuntimePort } from './runtime-port'
+import { installOffscreenCanvasResponder } from './canvas-bridge'
 import { BROWSER_RUNTIME_NAMES } from './naming'
-import { createGlassRenderEntry, type GlassRenderEntryOptions } from './render/entry'
-import { createRenderHostEventBus, listenForRenderHostEvents } from './render/host-events'
+import { listenForRenderHostEvents } from './render-host-events'
+import { listenForRuntimePort } from './runtime-port'
 
 export type RenderEntryOptions = GlassRenderEntryOptions & {
   /** Page-shell gesture config supplied by the host (WebView or iframe query). */
@@ -18,31 +21,26 @@ export type RenderEntryOptions = GlassRenderEntryOptions & {
   prepare?: () => void
 }
 
+export {
+  createWebViewRenderEntry as createGlassRenderEntry,
+  createWebViewRenderTree as createGlassRenderTree,
+}
+
 /** Cleanup for the window listeners installed by the previous boot. */
-let disposePageLifecycle: (() => void) | undefined
+let disposeWebViewSession: (() => void) | undefined
 let disposeRenderHostEvents: (() => void) | undefined
-let disposeNavigationBarBridge: (() => void) | undefined
 let disposeBindPageListener: (() => void) | undefined
 
 /**
- * Boot the render thread of a Web host.
- *
- * The browser entry owns the MessageChannel handshake, so it also owns the DOM
- * render tree factory: callers pass the container/templates/asset resolver and
- * do not compose `createGlassRenderEntry` themselves. `createGlassRenderEntry`
- * remains public for WebView hosts that provide their own transport (iOS).
- *
- * The render document is the page's WebView, so it also owns the scroll
- * container that drives `onPageScroll`, `onReachBottom` and the pull-down
- * gesture. Those events travel as `page.*` events and the host relays them to
- * the service thread.
+ * Boot the render thread of a Web host over the browser MessageChannel
+ * transport, delegating standard WebView composition to `@tiny-devkit/host-kit`.
  */
 export function bootRenderEntry(options: RenderEntryOptions = {}): void {
   installOffscreenCanvasResponder()
   const hostEvents = createRenderHostEventBus()
   disposeRenderHostEvents?.()
   disposeRenderHostEvents = listenForRenderHostEvents(hostEvents.emit)
-  const entry = createGlassRenderEntry({
+  const entry = createWebViewRenderEntry({
     ...options,
     hostEvents: hostEvents.source,
   })
@@ -77,28 +75,16 @@ export function bootRenderEntry(options: RenderEntryOptions = {}): void {
     disposeBindPageListener = () => window.removeEventListener('message', onBindPage)
   }
   listenForRuntimePort('render', (transport) => {
-    installHostBridge(transport)
-    const connection = connectHostBridge({
-      localRole: 'render',
-      peerRole: 'host',
-      capabilities: { role: 'render', mode: 'tree' },
-    })
-    const runtime = bootTreeThread({
-      connection,
-      renderer: entry.createRenderer(),
-      ...(entry.pageId ? { initialPageId: entry.pageId } : {}),
-      nowUs: () => (
-        typeof performance !== 'undefined' && typeof performance.timeOrigin === 'number' && performance.timeOrigin > 1e12
-          ? performance.timeOrigin + performance.now()
-          : Date.now()
-      ) * 1000,
-    })
     // A host may hand this document a second port when it re-boots the thread.
     // Drop the previous listeners first, otherwise every scroll or pull-down
     // gesture would be reported once per boot.
-    disposePageLifecycle?.()
-    disposePageLifecycle = installPageLifecycleBridge(runtime.connection, () => pageBehavior)
-    disposeNavigationBarBridge?.()
-    disposeNavigationBarBridge = installNavigationBarBridge(runtime.connection)
+    disposeWebViewSession?.()
+    const session = bootHostWebView({
+      transport,
+      renderer: entry.createRenderer(),
+      ...(entry.pageId ? { pageId: entry.pageId } : {}),
+      pageBehavior: () => pageBehavior,
+    })
+    disposeWebViewSession = session.dispose
   })
 }

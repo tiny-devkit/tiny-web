@@ -1,7 +1,7 @@
 {
   "name": "@tiny-devkit/host-web",
   "version": "0.0.1",
-  "description": "Web host adapters for Tiny (browser iframes, WebView entries, canvas, DOM renderer)",
+  "description": "Browser host adapters for Tiny (iframes, MessageChannel, OffscreenCanvas, browser API handlers)",
   "files": ["dist"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -24,9 +24,8 @@
     "@tiny-devkit/bridge": "^0.0.1",
     "@tiny-devkit/runtime": "^0.0.1",
     "@tiny-devkit/api": "^0.0.1",
-    "@tiny-devkit/css-units": "^0.0.1",
-    "@tiny-devkit/manifest": "^0.0.1",
-    "@tiny-devkit/components-web": "^0.0.1"
+    "@tiny-devkit/host-kit": "^0.0.1",
+    "@tiny-devkit/manifest": "^0.0.1"
   },
   "devDependencies": {
     "@tiny-devkit/template-compiler": "^0.0.1",
