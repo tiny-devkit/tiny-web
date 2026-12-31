@@ -99,3 +99,55 @@ export function installPageLifecycleBridge(
     }
   }
 }
+
+/**
+ * Forward `<page-meta><navigation-bar>` DOM updates (`tiny:navigation-bar`)
+ * over `tree.hostRequest` so browser, Android, and iOS hosts all update their
+ * native navigation bar title, loading spinner, and colors consistently.
+ */
+export function installNavigationBarBridge(connection: BridgeConnection): () => void {
+  if (typeof window === 'undefined') return () => {}
+  let lastTitle: string | undefined
+  let lastLoading: boolean | undefined
+  let lastColorKey: string | undefined
+  const onNavigationBar = (event: Event): void => {
+    const detail = (event as CustomEvent<{
+      title?: string
+      loading?: boolean
+      frontColor?: string
+      backgroundColor?: string
+    }>).detail
+    if (!detail) return
+    if (detail.title && detail.title !== lastTitle) {
+      lastTitle = detail.title
+      void connection.call('tree', 'hostRequest', {
+        method: 'navigation.title',
+        payload: { title: detail.title },
+      }).catch(() => undefined)
+    }
+    if (typeof detail.loading === 'boolean' && detail.loading !== lastLoading) {
+      lastLoading = detail.loading
+      void connection.call('tree', 'hostRequest', {
+        method: 'navigation.loading',
+        payload: { loading: detail.loading },
+      }).catch(() => undefined)
+    }
+    if (detail.frontColor || detail.backgroundColor) {
+      const colorKey = `${detail.frontColor ?? ''}|${detail.backgroundColor ?? ''}`
+      if (lastColorKey !== undefined && colorKey !== lastColorKey) {
+        void connection.call('tree', 'hostRequest', {
+          method: 'navigation.color',
+          payload: {
+            frontColor: detail.frontColor ?? '',
+            backgroundColor: detail.backgroundColor ?? '',
+          },
+        }).catch(() => undefined)
+      }
+      lastColorKey = colorKey
+    }
+  }
+  window.addEventListener('tiny:navigation-bar', onNavigationBar)
+  return () => {
+    window.removeEventListener('tiny:navigation-bar', onNavigationBar)
+  }
+}
