@@ -1,7 +1,7 @@
 import { bootTreeThread } from '@tiny-devkit/runtime'
 import { connectHostBridge, installHostBridge } from '@tiny-devkit/bridge'
 import { installOffscreenCanvasResponder } from './canvas-bridge'
-import { installPageLifecycleBridge } from './page-lifecycle'
+import { installNavigationBarBridge, installPageLifecycleBridge } from './page-lifecycle'
 import type { PageBehaviorConfig } from '@tiny-devkit/manifest'
 import { listenForRuntimePort } from './runtime-port'
 import { BROWSER_RUNTIME_NAMES } from './naming'
@@ -99,31 +99,6 @@ export function bootRenderEntry(options: RenderEntryOptions = {}): void {
     disposePageLifecycle?.()
     disposePageLifecycle = installPageLifecycleBridge(runtime.connection, () => pageBehavior)
     disposeNavigationBarBridge?.()
-    if (typeof window !== 'undefined') {
-      let lastTitle: string | undefined
-      let lastLoading: boolean | undefined
-      const onNavigationBar = (event: Event): void => {
-        const detail = (event as CustomEvent<{ title?: string; loading?: boolean }>).detail
-        if (!detail) return
-        if (detail.title && detail.title !== lastTitle) {
-          lastTitle = detail.title
-          void runtime.connection.call('tree', 'hostRequest', {
-            method: 'navigation.title',
-            payload: { title: detail.title },
-          }).catch(() => undefined)
-        }
-        if (typeof detail.loading === 'boolean' && detail.loading !== lastLoading) {
-          lastLoading = detail.loading
-          void runtime.connection.call('tree', 'hostRequest', {
-            method: 'navigation.loading',
-            payload: { loading: detail.loading },
-          }).catch(() => undefined)
-        }
-      }
-      window.addEventListener('tiny:navigation-bar', onNavigationBar)
-      disposeNavigationBarBridge = () => {
-        window.removeEventListener('tiny:navigation-bar', onNavigationBar)
-      }
-    }
+    disposeNavigationBarBridge = installNavigationBarBridge(runtime.connection)
   })
 }

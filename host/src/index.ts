@@ -21,7 +21,7 @@ export {
   bootRenderEntry,
   type RenderEntryOptions,
 } from './render-entry'
-export { installPageLifecycleBridge } from './page-lifecycle'
+export { installNavigationBarBridge, installPageLifecycleBridge } from './page-lifecycle'
 export {
   createMediaHandlers,
   createTempFileRegistry,

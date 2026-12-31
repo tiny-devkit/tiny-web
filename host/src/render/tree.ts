@@ -399,16 +399,13 @@ const propertyName = (name: string): string => (
   name.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase())
 )
 
-export function applyClassProps(
-  element: HTMLElement | null,
-  props: Record<string, unknown> | undefined,
+function expandScopedClasses(
+  raw: string[],
   scopes: string[] | undefined,
   scopeChain: string[] | undefined,
   externalClasses: Record<string, string[]> | undefined,
   pageScopes: string[],
-): void {
-  if (!element?.setAttribute) return
-  const raw = String(props?.class ?? '').split(/\s+/).filter(Boolean)
+): string[] {
   const classes: string[] = []
   const scoped: string[] = []
   for (const name of raw) {
@@ -436,8 +433,22 @@ export function applyClassProps(
       for (const scope of targetScopes) scoped.push(`${scope}--${target}`)
     }
   }
-  if (classes.length > 0 || scoped.length > 0) {
-    element.setAttribute('class', [...new Set([...classes, ...scoped])].join(' '))
+  return [...new Set([...classes, ...scoped])]
+}
+
+export function applyClassProps(
+  element: HTMLElement | null,
+  props: Record<string, unknown> | undefined,
+  scopes: string[] | undefined,
+  scopeChain: string[] | undefined,
+  externalClasses: Record<string, string[]> | undefined,
+  pageScopes: string[],
+): void {
+  if (!element?.setAttribute) return
+  const raw = String(props?.class ?? '').split(/\s+/).filter(Boolean)
+  const resolved = expandScopedClasses(raw, scopes, scopeChain, externalClasses, pageScopes)
+  if (resolved.length > 0) {
+    element.setAttribute('class', resolved.join(' '))
   }
 }
 
@@ -681,6 +692,10 @@ export function createGlassRenderTree(options: GlassRenderTreeOptions = {}): Gla
     if (!element?.setAttribute) return false
     applyClassProps(element, node.props, node.scopes, node.scopeChain, external, pageScopes)
     applyWxsOverrides(element)
+    const activeHover = (component as unknown as { _hoverRawClasses?: string[] })._hoverRawClasses
+    if (activeHover) {
+      for (const name of activeHover) element.classList?.add?.(name)
+    }
     return true
   }
 
@@ -2100,24 +2115,25 @@ export function createGlassRenderTree(options: GlassRenderTreeOptions = {}): Gla
         .setData?.(storedData)
     }
     attachNodeEvents(node, component)
+    const external = node.externalClasses ?? inheritedExternal
+    externalByNode.set(node.id!, external)
     if (builtin) {
       const props = node.props ?? {}
+      ;(component as unknown as { _resolveHoverClasses?: (names: string[]) => string[] })
+        ._resolveHoverClasses = (names) => (
+          expandScopedClasses(names, node.scopes, node.scopeChain, external, pageScopes)
+        )
       for (const name of ['placeholder-class', 'hover-class']) {
         const value = props[name]
         if (value !== undefined && typeof (component as unknown as { setExternalClass?: unknown }).setExternalClass === 'function') {
           const classes = String(value).split(/\s+/).filter(Boolean)
-          const scoped = classes.flatMap((className) => [
-            className,
-            ...(node.scopes ?? []).map((scope) => `${scope}--${className}`),
-          ])
+          const scoped = expandScopedClasses(classes, node.scopes, node.scopeChain, external, pageScopes)
           ;(component as unknown as { setExternalClass: (name: string, value: string) => void })
-            .setExternalClass(name, [...new Set(scoped)].join(' '))
+            .setExternalClass(name, scoped.join(' '))
         }
       }
       component.setData(glassProps(props) as never)
     }
-    const external = node.externalClasses ?? inheritedExternal
-    externalByNode.set(node.id!, external)
     applyHostProps(component, node.props)
     component.getBackendElement()?.setAttribute?.(TINY_ENGINE_NAMING.nodeIdAttribute, node.id)
     queueElementClass(node, component, external)
@@ -2338,6 +2354,23 @@ export function createGlassRenderTree(options: GlassRenderTreeOptions = {}): Gla
     }
     const external = node.externalClasses ?? externalByNode.get(node.id!)
     externalByNode.set(node.id!, external)
+    if (builtinTags.has(node.tag)) {
+      ;(component as unknown as { _resolveHoverClasses?: (names: string[]) => string[] })
+        ._resolveHoverClasses = (names) => (
+          expandScopedClasses(names, node.scopes, node.scopeChain, external, pageScopes)
+        )
+      for (const name of ['placeholder-class', 'hover-class']) {
+        if (!changedProps || Object.hasOwn(changedProps, name)) {
+          const value = effectiveProps[name]
+          if (value !== undefined && typeof (component as unknown as { setExternalClass?: unknown }).setExternalClass === 'function') {
+            const classes = String(value).split(/\s+/).filter(Boolean)
+            const scoped = expandScopedClasses(classes, node.scopes, node.scopeChain, external, pageScopes)
+            ;(component as unknown as { setExternalClass: (name: string, value: string) => void })
+              .setExternalClass(name, scoped.join(' '))
+          }
+        }
+      }
+    }
     if (!changedProps || Object.hasOwn(changedProps, 'class') || removedProps?.includes('class')) {
       queueElementClass(node, component, external)
     }
