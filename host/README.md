@@ -1,24 +1,23 @@
 # @tiny-devkit/host-web
 
-Generic web/WebView host adapter for Tiny. It is the platform glue shared by
-browser iframes and WebView-based hosts (iOS WKWebView today, Android later);
-it contains no host API implementations.
+Browser platform host adapter for Tiny. It provides the browser-specific
+platform glue (`WasmBrowserHost`, iframes, `MessageChannel`, `OffscreenCanvas`,
+and browser API handlers) on top of the shared host composition layer
+[`@tiny-devkit/host-kit`](https://github.com/tiny-devkit/tiny-host) (ADR-0038).
 
 ## Responsibilities
 
-- browser iframe and MessageChannel transport (`runtime-port`, `service-entry`,
-  `render-entry`)
-- Rust HostCore wasm adapter (`WasmBrowserHost`)
-- DOM render tree (`render/tree`, `render/entry`)
-- OffscreenCanvas handoff for browser hosts
-- page scroll / reach-bottom / pull-down lifecycle bridge
+- Browser iframe and `MessageChannel` transport (`runtime-port`, `message-port-transport`)
+- Thin browser service/render thread entries (`service-entry`, `render-entry`) delegating standard runtime/WebView assembly to `@tiny-devkit/host-kit/service` and `@tiny-devkit/host-kit/webview`
+- Rust HostCore WASM adapter (`WasmBrowserHost`) with 1-slot blank frame prewarm pool and Transferable zero-copy `TSNO` relay
+- `OffscreenCanvas` handoff and legacy canvas relay (`canvas-bridge`, `canvas-relay`)
+- Browser-specific platform API handler factories (`media-files`, `file-system`, `audio`, `recorder`, `network-tasks`, `socket`, `sensors`, `workers`, `scan`, `device-extras`, `storage-area`, `keyboard-events`, `host-env`)
 
-Host API handlers (`network.*`, `clipboard.*`, `toast.*`, `modal.*`, storage,
-etc.) are **not** provided here. The application composes them and passes
-`WasmHostOptions.apiHandlers`, plus synchronous `*Sync` implementations through
-`WasmHostOptions.syncApiHandlers`; `@tiny-devkit/web-sdk`, `tiny-tests/host`,
-and `tiny-devtool/web` own their own implementations. `WasmBrowserHost` never
-synthesizes system or storage facts.
+The DOM `TreeRenderer` (`@tiny-devkit/renderer-webview`) and built-in Web
+components (`@tiny-devkit/components-web`) live in `tiny-devkit/tiny` and are
+composed once in `@tiny-devkit/host-kit/webview`. Native mobile hosts (`tiny-ios`,
+`tiny-android`) consume `@tiny-devkit/host-native` from `tiny-devkit/tiny-host`
+rather than depending on `@tiny-devkit/host-web`.
 
 ## Public entrypoints
 
@@ -32,30 +31,15 @@ import {
 } from '@tiny-devkit/host-web'
 ```
 
-`bootRenderEntry` composes `createGlassRenderEntry` internally, so browser
-pages pass DOM/template/asset options directly. A WebView host that provides its
-own transport can still use `createGlassRenderEntry` itself (as
-`tiny-ios/host/src/web/render.ts` does). The low-level canvas, port and naming
-modules are internal.
-
-## Modules
-
-- `wasm-host`: `WasmBrowserHost` over `@tiny-devkit/host-core-wasm`; iframes, per-page
-  render surfaces, HostCore actions, platform API dispatch
-- `service-entry` / `render-entry`: browser thread boot over `MessageChannel`
-- `render/tree`: DOM `TreeRenderer` over glass-easel
-- `render/entry`: built-in style install + renderer factory for WebView hosts
-- `canvas-bridge` / `canvas-relay`: OffscreenCanvas handoff and legacy canvas
-- `page-lifecycle`: render document scroll/pull gestures → `page.*` events
-
-`@tiny-devkit/components-web` provides the built-in component definitions and
-styles consumed by the render tree. The core runtime does not import either
-host package.
+`bootServiceEntry` delegates to `bootHostService` (`@tiny-devkit/host-kit/service`);
+`bootRenderEntry` delegates to `createWebViewRenderEntry` and `bootHostWebView`
+(`@tiny-devkit/host-kit/webview`). `createGlassRenderEntry` and
+`createGlassRenderTree` are re-exported from `@tiny-devkit/host-kit/webview`
+with `@tiny-devkit/components-web` pre-wired.
 
 ## glass-easel
 
 Host code imports glass-easel exclusively through `@tiny-devkit/runtime/glass-easel`,
 never `glass-easel` directly. `@tiny-devkit/runtime` is the sole owner of the
 `glass-easel` dependency, so this package does not declare `glass-easel` in its
-own dependencies or peerDependencies; service and render threads still have
-independent module instances because they are separate JS realms.
+own dependencies or peerDependencies.
