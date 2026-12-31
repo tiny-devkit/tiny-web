@@ -40,7 +40,7 @@ async function bundleThread(name, entry) {
       target: 'es2022',
       minify: 'esbuild',
       commonjsOptions: {
-        include: [/node_modules/, /packages[\\/]/, /host[\\/]/, /components[\\/]/],
+        include: [/node_modules/, /packages[\\/]/, /host[\\/]/, /components[\\/]/, /renderers[\\/]/],
       },
       lib: {
         entry: path.join(packageRoot, entry),

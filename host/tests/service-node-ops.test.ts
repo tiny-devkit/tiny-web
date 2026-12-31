@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import * as glassEasel from '@tiny-devkit/runtime/glass-easel'
-import { createGlassRenderTree } from '../src/render/tree'
+import { createGlassRenderTree } from '../src/index'
 import type { NodeOperation } from '@tiny-devkit/runtime'
 
 function glassText(node: any): string {

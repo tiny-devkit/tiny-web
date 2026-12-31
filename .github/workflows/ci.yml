@@ -12,6 +12,7 @@ concurrency:
 
 env:
   TINY_CORE_REF: main
+  TINY_HOST_REF: main
 
 jobs:
   build-and-test:
@@ -23,15 +24,24 @@ jobs:
         env:
           HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
           FALLBACK_CORE_REF: ${{ env.TINY_CORE_REF }}
+          FALLBACK_HOST_REF: ${{ env.TINY_HOST_REF }}
         run: |
-          tiny_ref="$FALLBACK_CORE_REF"
-          if [ -n "$HEAD_BRANCH" ] && [ "$HEAD_BRANCH" != "$FALLBACK_CORE_REF" ]; then
-            if git ls-remote --exit-code --heads "https://github.com/tiny-devkit/tiny.git" "refs/heads/${HEAD_BRANCH}" >/dev/null 2>&1; then
-              tiny_ref="$HEAD_BRANCH"
+          resolve_ref() {
+            local repo="$1"
+            local fallback="$2"
+            if [ -n "$HEAD_BRANCH" ] && [ "$HEAD_BRANCH" != "$fallback" ]; then
+              if git ls-remote --exit-code --heads "https://github.com/${repo}.git" "refs/heads/${HEAD_BRANCH}" >/dev/null 2>&1; then
+                echo "$HEAD_BRANCH"
+                return
+              fi
             fi
-          fi
+            echo "$fallback"
+          }
+          tiny_ref="$(resolve_ref tiny-devkit/tiny "$FALLBACK_CORE_REF")"
+          host_ref="$(resolve_ref tiny-devkit/tiny-host "$FALLBACK_HOST_REF")"
           echo "tiny=$tiny_ref" >> "$GITHUB_OUTPUT"
-          echo "Resolved sibling ref: tiny=${tiny_ref}"
+          echo "tiny_host=$host_ref" >> "$GITHUB_OUTPUT"
+          echo "Resolved sibling refs: tiny=${tiny_ref}, tiny-host=${host_ref}"
       - name: Checkout tiny-web
         uses: actions/checkout@v4
         with:
@@ -42,6 +52,12 @@ jobs:
           repository: tiny-devkit/tiny
           ref: ${{ steps.sibling-refs.outputs.tiny }}
           path: tiny
+      - name: Checkout tiny-host
+        uses: actions/checkout@v4
+        with:
+          repository: tiny-devkit/tiny-host
+          ref: ${{ steps.sibling-refs.outputs.tiny_host }}
+          path: tiny-host
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -67,13 +83,15 @@ jobs:
         run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - name: Configure meta-workspace
         run: |
-          rm -f tiny/pnpm-workspace.yaml tiny/pnpm-lock.yaml
+          rm -f tiny/pnpm-workspace.yaml tiny/pnpm-lock.yaml tiny-host/pnpm-workspace.yaml
           cat <<'EOF' > pnpm-workspace.yaml
           packages:
             - 'tiny/packages/*'
             - 'tiny/components/*'
+            - 'tiny/renderers/webview'
             - 'tiny/native/host-core-wasm'
             - 'tiny/native/skyline-css-wasm'
+            - 'tiny-host/packages/*'
             - 'tiny-web/host'
             - 'tiny-web/sdk'
           linkWorkspacePackages: true

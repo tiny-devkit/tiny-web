@@ -3,7 +3,7 @@ import { BROWSER_RUNTIME_NAMES } from '../src/naming'
 import {
   createRenderHostEventBus,
   listenForRenderHostEvents,
-} from '../src/render/host-events'
+} from '../src/render-host-events'
 
 const originalWindow = (globalThis as { window?: unknown }).window
 

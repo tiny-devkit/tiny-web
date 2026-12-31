@@ -1,16 +1,10 @@
-import { createApiHost, createGlobalEventHub } from '@tiny-devkit/api'
-import { DIAGNOSTIC_CODES } from '@tiny-devkit/manifest'
 import type { ApiContext, ApiHost } from '@tiny-devkit/api'
-import { connectHostBridge, installHostBridge } from '@tiny-devkit/bridge'
+import { answerSyncFrame } from '@tiny-devkit/bridge'
 import type { TransportFrame } from '@tiny-devkit/bridge'
-import {
-  bootServiceThread,
-  type ServiceThreadOptions,
-  type ServiceThreadRuntime,
-} from '@tiny-devkit/runtime'
+import { bootHostService } from '@tiny-devkit/host-kit/service'
+import type { ServiceThreadOptions } from '@tiny-devkit/runtime'
 import { createBrowserCanvasAdapter, installBrowserCanvasCompat } from './canvas-bridge'
 import { listenForRuntimePort } from './runtime-port'
-import { answerSyncFrame } from './sync-frame'
 
 export type ServiceEntryOptions = {
   manifest: ServiceThreadOptions['manifest']
@@ -62,99 +56,29 @@ const sendSync = (frame: TransportFrame): TransportFrame => {
 }
 
 /**
- * Boot the service thread of a Web host.
- *
- * This is the composition point the runtime deliberately does not own: the host
- * creates the connection, builds the API context (host facts plus late-bound
- * runtime accessors), composes the `wx` table and hands both to the kernel.
+ * Boot the service thread of a Web host over the browser MessageChannel
+ * transport, delegating standard runtime/API composition to `@tiny-devkit/host-kit`.
  */
 export function bootServiceEntry(options: ServiceEntryOptions): void {
   installBrowserCanvasCompat()
   listenForRuntimePort('service', (transport) => {
-    const launchOptions = options.launchOptions ?? {
-      path: options.initialPath,
-      query: {},
-      scene: 1001,
-    }
-    installHostBridge(transport)
-    const connection = connectHostBridge({
-      localRole: 'service',
-      peerRole: 'host',
-      capabilities: { role: 'service' },
-    })
-    const canvas = createBrowserCanvasAdapter()
-    let runtime: ServiceThreadRuntime | undefined
-    const events = createGlobalEventHub({
-      onListenerError: (event, error) => connection.sendDiagnostic('warn', {
-        code: DIAGNOSTIC_CODES.GLOBAL_EVENT_LISTENER_ERROR,
-        message: `${event}: ${error instanceof Error ? error.message : String(error)}`,
-      }),
-    })
-
-    const compatibility = options.manifest.runtimeCompatibility
-    const apiContext: ApiContext = {
-      connection,
-      apiName: compatibility.api.global,
-      apiNamespaces: [compatibility.api.global, ...compatibility.api.aliases],
-      canvas,
-      resolveAssetUrl: options.resolveAssetUrl,
-      events,
-      ...(options.apiCapabilities && options.apiCapabilities.length > 0
-        ? { hostCapabilities: new Set(options.apiCapabilities) }
-        : {}),
-      launchOptions,
-      getActivePage: () => runtime?.activePage,
-      getCurrentPagePath: () => runtime?.activePage?.path,
-      get pageId() {
-        return runtime?.activePage?.pageId
-      },
-      get tabBar() {
-        return runtime?.tabBar
-      },
-      setNextPageEventChannel: (channel) => (
-        runtime?.setNextPageEventChannel(channel) ?? (() => {})
-      ),
-    }
-    const apiHost = (options.apiHost ?? ((context) => (
-      createApiHost(context, options.apiExtensions)
-    )))(apiContext)
-
-    runtime = bootServiceThread({
-      connection,
-      apiHost,
+    bootHostService({
+      transport,
       manifest: options.manifest,
       initialPath: options.initialPath,
-      launchOptions,
+      launchOptions: options.launchOptions,
       appVisible: typeof document === 'undefined'
         ? true
         : document.visibilityState !== 'hidden',
+      canvas: createBrowserCanvasAdapter(),
+      resolveAssetUrl: options.resolveAssetUrl,
       loadTemplates: options.loadTemplates,
       loadArtifacts: options.loadArtifacts,
       ...(options.loadSubPackage ? { loadSubPackage: options.loadSubPackage } : {}),
       ...(options.loadStyle ? { loadStyle: options.loadStyle } : {}),
-      resolveAssetUrl: options.resolveAssetUrl,
-      nowUs: () => (
-        typeof performance !== 'undefined' && typeof performance.timeOrigin === 'number' && performance.timeOrigin > 1e12
-          ? performance.timeOrigin + performance.now()
-          : Date.now()
-      ) * 1000,
-      events,
-      ...(options.apiCapabilities && options.apiCapabilities.length > 0
-        ? { hostCapabilities: new Set(options.apiCapabilities) }
-        : {}),
-      onPageRelease: (pageId) => canvas.releaseCanvasNode?.({ pageId }),
-      resolveSelectorNode: async ({ selector, pageId, id, width, height }) => (
-        (await canvas.acquireCanvasNode?.({
-          selector,
-          pageId: pageId ?? runtime?.activePage?.pageId,
-          canvasId: id ?? '',
-          width,
-          height,
-          resolveAssetUrl: (src) => (
-            options.resolveAssetUrl(src, { sourcePath: runtime?.activePage?.path ?? '' }) ?? undefined
-          ),
-        })) ?? null
-      ),
+      ...(options.apiHost ? { apiHost: options.apiHost } : {}),
+      ...(options.apiExtensions ? { apiExtensions: options.apiExtensions } : {}),
+      ...(options.apiCapabilities ? { hostCapabilities: options.apiCapabilities } : {}),
     })
   }, { sendSync })
 }
